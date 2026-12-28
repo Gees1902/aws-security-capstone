@@ -82,7 +82,13 @@ Console changes do not update the deployment source automatically. The correctio
   produced a maximum delivery upper bound of 247.21 seconds.
 - Budget configuration, approved maintenance, and secure-baseline
   recovery were verified separately.
-- Actual-cost reconciliation and AWS cleanup remain pending.
+- The main lab stack, retained audit bucket, and separate budget stack
+  were deleted on December 28, 2026.
+- Before cleanup, 211 audit files and 13 event-tracking records were
+  exported privately.
+- The billing view showed $3.49 in account-wide pre-tax service charges.
+  Capstone-only costs were not separately established, and final billing
+  reconciliation remains pending.
 
 ![Offline test results](screenshots/32-offline-tests-44-passed.png)
 
