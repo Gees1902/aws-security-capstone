@@ -110,6 +110,10 @@ def deploy(args, session, folder):
         if "No updates are to be performed" not in str(error):
             write(folder / "stack-events.json", client.describe_stack_events(StackName=args.stack))
             raise
+    if not args.reuse_config:
+        config = session.client("config")
+        config.start_configuration_recorder(ConfigurationRecorderName=args.stack + "-recorder")
+        write(folder / "recorder-status.json", config.describe_configuration_recorder_status())
     outputs = output_values(session, args.stack)
     write(folder / "stack-outputs.json", outputs)
     print(json.dumps(outputs, indent=2))
@@ -185,7 +189,12 @@ def test_storage(test, outputs, folder):
 def test_remediation(test, outputs, folder):
     s3 = test.client("s3")
     bucket = outputs["TestBucket"]
-    write(folder / "before.json", s3.get_public_access_block(Bucket=bucket))
+    baseline = s3.get_public_access_block(Bucket=bucket)
+    write(folder / "before.json", baseline)
+    if not all(baseline["PublicAccessBlockConfiguration"].get(f) is True for f in FLAGS):
+        raise RuntimeError("Restore all four restrictions before remediation testing")
+    if s3.list_objects_v2(Bucket=bucket, MaxKeys=1).get("KeyCount", 0):
+        raise RuntimeError("The remediation test bucket must be empty.")
     # Change only BlockPublicPolicy. Other restrictions and account protections remain active.
     change = dict.fromkeys(FLAGS, True)
     change["BlockPublicPolicy"] = False
@@ -217,7 +226,12 @@ def test_remediation(test, outputs, folder):
         if result.get("FunctionError") or replay_result.get("action") != "DUPLICATE":
             raise RuntimeError("Duplicate suppression test failed")
         write(folder / "result.json", {"automated_checks": "PASSED", "email_delivery": "MANUAL_VERIFICATION_REQUIRED",
-              "elapsed_observed_seconds": round((time.time() * 1000 - started) / 1000, 1)})
+              "elapsed_observed_seconds": round((time.time() * 1000 - started) / 1000, 1),
+              "event_id": restored["event_id"], "sns_message_id": restored["sns_message_id"],
+              "metrics": {
+                  "storage_restore_seconds": (datetime.fromisoformat(restored["restored_at"]) - datetime.fromtimestamp(started / 1000, timezone.utc)).total_seconds(),
+                  "sns_acceptance_seconds": (datetime.fromisoformat(restored["published_at"]) - datetime.fromisoformat(restored["observed_at"])).total_seconds()
+              }})
     finally:
         s3.put_public_access_block(Bucket=bucket, PublicAccessBlockConfiguration=dict.fromkeys(FLAGS, True))
 
@@ -242,19 +256,28 @@ def test_network(test, outputs, folder):
         noncompliant = wait_until("fresh NON_COMPLIANT result", lambda: compliance(test, outputs),
             lambda x: bool(x) and x[0]["ComplianceType"] == "NON_COMPLIANT"
             and x[0]["EvaluationResultIdentifier"]["OrderingTimestamp"] >= started)
+        detected_at = datetime.now(timezone.utc)
         write(folder / "noncompliant.json", noncompliant)
         logs = wait_until("NETWORK_ALERT publication", lambda: response_logs(test, outputs, int(started.timestamp()*1000)),
                           lambda rows: any(x.get("action") == "NETWORK_ALERT" and x.get("sns_message_id") for x in rows), 600)
         write(folder / "response-logs.json", logs)
     finally:
         if added:
+            removed_at = datetime.now(timezone.utc)
             ec2.revoke_security_group_ingress(GroupId=sg, IpPermissions=permission)
             write(folder / "after.json", group_state(test, outputs))
     compliant = wait_until("return to COMPLIANT", lambda: compliance(test, outputs),
         lambda x: bool(x) and x[0]["ComplianceType"] == "COMPLIANT"
         and x[0]["EvaluationResultIdentifier"]["OrderingTimestamp"] >= started)
     write(folder / "compliant.json", compliant)
-    write(folder / "result.json", {"automated_checks": "PASSED", "email_delivery": "MANUAL_VERIFICATION_REQUIRED"})
+    alert = next(x for x in logs if x.get("action") == "NETWORK_ALERT" and x.get("sns_message_id"))
+    write(folder / "result.json", {"automated_checks": "PASSED", "email_delivery": "MANUAL_VERIFICATION_REQUIRED",
+          "event_id": alert["event_id"], "sns_message_id": alert["sns_message_id"],
+          "metrics": {
+              "network_detection_seconds": (detected_at - started).total_seconds(),
+              "network_recovery_seconds": (datetime.now(timezone.utc) - removed_at).total_seconds(),
+              "sns_acceptance_seconds": (datetime.fromisoformat(alert["published_at"]) - datetime.fromisoformat(alert["observed_at"])).total_seconds()
+          }})
 
 
 def test_permitted(test, outputs, folder):
@@ -284,7 +307,7 @@ def collect(test, outputs, folder):
                 "AttributeKey": "EventSource", "AttributeValue": "ec2.amazonaws.com"}]):
         for row in page["Events"]:
             event = json.loads(row["CloudTrailEvent"])
-            if (event.get("requestParameters") or {}).get("bucketName") == outputs["TestBucket"]:
+            if (event.get("requestParameters") or {}).get("groupId") == outputs["SecurityGroup"]:
                 relevant.append(event)
     write(folder / "cloudtrail-network.json", relevant)
     bucket_events = []
@@ -356,8 +379,19 @@ def main():
                     write(folder / "denied-audit-access.json", error.response)
                     if error.response["Error"]["Code"] != "AccessDenied":
                         raise
+
                 else:
                     raise RuntimeError("Test role unexpectedly accessed audit bucket settings")
+                try:
+                    test.client("dynamodb").get_item(TableName=outputs["EventTable"], Key={"eventId": {"S": "CONTROL#S3"}})
+                except ClientError as error:
+                    write(folder / "denied-control-access.json", error.response)
+                    if error.response["Error"]["Code"] not in ("AccessDeniedException", "AccessDenied"):
+                        raise
+                else:
+                    raise RuntimeError("Test role unexpectedly read operator control")
+                write(folder / "result.json", {"automated_checks": "PASSED", "expected_denial": True,
+                      "control_read_denied": True})
             else:
                 actions = {"test-storage": test_storage, "test-remediation": test_remediation,
                            "test-network": test_network, "test-permitted": test_permitted, "collect": collect}

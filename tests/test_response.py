@@ -148,5 +148,92 @@ class ResponseTests(unittest.TestCase):
         self.sns.publish.assert_called_once()
 
 
+class EnhancementTests(unittest.TestCase):
+    setUp = ResponseTests.setUp
+    def control(self, **changes):
+        now = int(response.time.time())
+        item = {"eventId": "CONTROL#S3", "mode": "MONITOR", "resource": "lab-test",
+                "issuedAt": now - 1, "expiresAt": now + 120, "ticket": "CHG-TEST",
+                "approvedBy": "arn:aws:iam::123456789012:role/operator",
+                "changePrincipalArn": "arn:aws:iam::123456789012:role/test"}
+        item.update(changes)
+        self.table.items["CONTROL#S3"] = item
+        self.event["detail"]["userIdentity"] = {"sessionContext": {"sessionIssuer": {"arn": "arn:aws:iam::123456789012:role/test"}}}
+
+    def test_approved_window_alerts_without_mutation(self):
+        self.control()
+        self.s3.get_public_access_block.return_value = {"PublicAccessBlockConfiguration": self.bad}
+        result = response.handler(self.event, None)
+        self.assertEqual(result["action"], "REVIEW_REQUIRED")
+        self.assertEqual(result["maintenance"]["ticket"], "CHG-TEST")
+        self.s3.put_public_access_block.assert_not_called()
+        self.sns.publish.assert_called_once()
+
+    def test_dynamodb_decimal_expiry_is_serializable(self):
+        from decimal import Decimal
+        self.control(expiresAt=Decimal(int(response.time.time()) + 120))
+        self.s3.get_public_access_block.return_value = {"PublicAccessBlockConfiguration": self.bad}
+        result = response.handler(self.event, None)
+        self.assertEqual(result["action"], "REVIEW_REQUIRED")
+        json.dumps(result)
+
+    def test_expired_window_restores(self):
+        now = int(response.time.time())
+        self.control(issuedAt=now - 600, expiresAt=now - 1)
+        self.s3.get_public_access_block.side_effect = [{"PublicAccessBlockConfiguration": self.bad},
+                                                     {"PublicAccessBlockConfiguration": self.good}]
+        self.assertEqual(response.handler(self.event, None)["action"], "RESTORED")
+        self.s3.put_public_access_block.assert_called_once()
+
+    def test_wrong_resource_window_fails_without_mutation(self):
+        self.control(resource="unrelated-bucket")
+        with self.assertRaises(ValueError):
+            response.handler(self.event, None)
+        self.s3.put_public_access_block.assert_not_called()
+
+    def test_overlong_and_future_windows_rejected(self):
+        now = int(response.time.time())
+        for changes in ({"expiresAt": now + 3600}, {"issuedAt": now + 600, "expiresAt": now + 700}):
+            with self.subTest(changes=changes):
+                self.control(**changes)
+                with self.assertRaises(ValueError):
+                    response.maintenance_window(self.table, now, self.event)
+
+    def test_compliant_approved_change_sends_no_alert(self):
+        self.control()
+        self.s3.get_public_access_block.return_value = {"PublicAccessBlockConfiguration": self.good}
+        self.assertEqual(response.handler(self.event, None)["action"], "NO_CHANGE")
+        self.sns.publish.assert_not_called()
+
+    def test_unapproved_actor_is_still_remediated_during_window(self):
+        self.control()
+        self.event["detail"]["userIdentity"]["sessionContext"]["sessionIssuer"]["arn"] = "arn:aws:iam::123456789012:role/other"
+        self.s3.get_public_access_block.side_effect = [{"PublicAccessBlockConfiguration": self.bad},
+                                                     {"PublicAccessBlockConfiguration": self.good}]
+        self.assertEqual(response.handler(self.event, None)["action"], "RESTORED")
+        self.s3.put_public_access_block.assert_called_once()
+
+    def test_event_cannot_declare_its_own_approval(self):
+        self.event["detail"]["approved"] = True
+        self.event["detail"]["maintenance"] = {"mode": "MONITOR", "ticket": "FORGED"}
+        self.s3.get_public_access_block.side_effect = [{"PublicAccessBlockConfiguration": self.bad},
+                                                     {"PublicAccessBlockConfiguration": self.good}]
+        self.assertEqual(response.handler(self.event, None)["action"], "RESTORED")
+        self.s3.put_public_access_block.assert_called_once()
+
+    def test_null_request_parameters_ignored(self):
+        self.event["detail"]["requestParameters"] = None
+        self.assertEqual(response.handler(self.event, None)["action"], "IGNORED")
+
+    def test_restoration_and_publication_have_distinct_timestamps(self):
+        self.s3.get_public_access_block.side_effect = [{"PublicAccessBlockConfiguration": self.bad},
+                                                     {"PublicAccessBlockConfiguration": self.good}]
+        result = response.handler(self.event, None)
+        for key in ("observed_at", "restored_at", "published_at"):
+            self.assertIn(key, result)
+        self.assertLessEqual(result["observed_at"], result["restored_at"])
+        self.assertLessEqual(result["restored_at"], result["published_at"])
+
+
 if __name__ == "__main__":
     unittest.main()

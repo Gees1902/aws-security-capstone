@@ -42,7 +42,7 @@ def event_kind(event):
         return None
     detail = event.get("detail", {})
     if event.get("source") == "aws.s3" and event.get("detail-type") == "AWS API Call via CloudTrail":
-        bucket = detail.get("requestParameters", {}).get("bucketName")
+        bucket = (detail.get("requestParameters") or {}).get("bucketName")
         issuer = detail.get("userIdentity", {}).get("sessionContext", {}).get("sessionIssuer", {}).get("arn")
         if issuer == os.environ["RESPONSE_ROLE_ARN"]:
             return None
@@ -60,7 +60,31 @@ def event_kind(event):
     return None
 
 
-def restore_bucket():
+def maintenance_window(table, now, event):
+    """Only a separate operator can write this reserved item; TTL is not authorization."""
+    item = table.get_item(Key={"eventId": "CONTROL#S3"}, ConsistentRead=True).get("Item")
+    if not item:
+        return None
+    try:
+        issued, expiry = int(item["issuedAt"]), int(item["expiresAt"])
+        valid = (item["mode"] == "MONITOR" and item["resource"] == os.environ["TEST_BUCKET"]
+                 and bool(item["ticket"]) and bool(item["approvedBy"])
+                 and item["changePrincipalArn"].startswith("arn:aws:iam::" + os.environ["LAB_ACCOUNT"] + ":")
+                 and 0 < expiry - issued <= 900 and issued <= now + 5)
+    except (KeyError, TypeError, ValueError):
+        valid = False
+    if not valid:
+        raise ValueError("Invalid maintenance control; review operator configuration")
+    if expiry <= now:
+        return None
+    identity = (event.get("detail") or {}).get("userIdentity") or {}
+    actor = ((identity.get("sessionContext") or {}).get("sessionIssuer") or {}).get("arn") or identity.get("arn")
+    if actor != item["changePrincipalArn"]:
+        return None
+    return {"ticket": item["ticket"], "approvedBy": item["approvedBy"], "changePrincipalArn": item["changePrincipalArn"], "expiresAt": expiry}
+
+
+def restore_bucket(window=None):
     s3 = boto3.client("s3")
     args = {"Bucket": os.environ["TEST_BUCKET"], "ExpectedBucketOwner": os.environ["LAB_ACCOUNT"]}
     try:
@@ -71,11 +95,14 @@ def restore_bucket():
         before = {}
     if all(before.get(flag) is True for flag in FLAGS):
         return {"action": "NO_CHANGE", "resource": args["Bucket"], "before": before}
+    if window:
+        return {"action": "REVIEW_REQUIRED", "resource": args["Bucket"], "before": before,
+                "maintenance": window, "reason": "Approved maintenance: automatic mutation paused"}
     s3.put_public_access_block(**args, PublicAccessBlockConfiguration=dict.fromkeys(FLAGS, True))
     after = s3.get_public_access_block(**args)["PublicAccessBlockConfiguration"]
     if not all(after.get(flag) is True for flag in FLAGS):
         raise RuntimeError("Bucket restrictions failed verification")
-    return {"action": "RESTORED", "resource": args["Bucket"], "before": before, "after": after}
+    return {"action": "RESTORED", "resource": args["Bucket"], "before": before, "after": after, "restored_at": utc_now()}
 
 
 def check_network():
@@ -115,12 +142,14 @@ def handler(event, context):
                 return emit({"action": "DUPLICATE", "event_id": event_id, "time": utc_now()})
         raise
     try:
+        window = maintenance_window(table, now, event) if kind == "s3" else None
         # A saved result allows notification retries after a successful correction.
         if saved.get("payload"):
             result = json.loads(saved["payload"])
         else:
-            result = restore_bucket() if kind == "s3" else check_network()
-            result.update(event_id=event_id, event_time=event.get("time"), observed_at=utc_now(),
+            observed_at = utc_now()
+            result = restore_bucket(window) if kind == "s3" else check_network()
+            result.update(event_id=event_id, event_time=event.get("time"), observed_at=observed_at,
                           actor=event.get("detail", {}).get("userIdentity", {}).get("arn"),
                           request_id=event.get("detail", {}).get("requestID"))
             table.update_item(Key={"eventId": event_id}, UpdateExpression="SET payload=:p",
@@ -131,6 +160,7 @@ def handler(event, context):
                 Message=json.dumps(result, indent=2),
             )
             result["sns_message_id"] = notification["MessageId"]
+            result["published_at"] = utc_now()
         table.update_item(Key={"eventId": event_id}, UpdateExpression="SET #s=:done, leaseUntil=:zero",
                           ExpressionAttributeNames={"#s": "state"},
                           ExpressionAttributeValues={":done": "DONE", ":zero": 0})

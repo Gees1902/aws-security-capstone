@@ -74,15 +74,15 @@ def build():
         "GroupDescription": "Unattached capstone test group", "VpcId": ref("LabVpc"),
         "SecurityGroupIngress": [], "Tags": [{"Key": "Project", "Value": "AWS-Security-Capstone"}]}}
     r["ConfigRole"] = role("config.amazonaws.com", [
-        allow(["ec2:DescribeSecurityGroups", "ec2:DescribeSecurityGroupRules", "ec2:DescribeTags",
-               "ec2:DescribeVpcs", "ec2:DescribeNetworkInterfaces"], "*"),
+        allow("ec2:Describe*", "*", Condition={"StringEquals": {"aws:RequestedRegion": ref("AWS::Region")}}),
+        allow(["config:ListDiscoveredResources", "config:GetComplianceDetailsByConfigRule", "config:PutEvaluations"], "*"),
         allow(["s3:GetBucketAcl", "s3:ListBucket"], arn("AuditBucket")),
         allow("s3:PutObject", sub("${AuditBucket.Arn}/config/AWSLogs/${AWS::AccountId}/Config/*"),
               Condition={"StringEquals": {"s3:x-amz-acl": "bucket-owner-full-control"}}),
     ])
     r["ConfigRole"]["Condition"] = "CreateRecorder"
     r["Recorder"] = {"Type": "AWS::Config::ConfigurationRecorder", "Condition": "CreateRecorder",
-        "Properties": {"Name": sub("${AWS::StackName}-recorder"), "RoleARN": arn("ConfigRole"),
+        "Properties": {"Name": sub("${AWS::StackName}-recorder"), "RoleARN": arn("ConfigRole"), "StartedOnCreate": False,
                        "RecordingGroup": {"AllSupported": False, "IncludeGlobalResourceTypes": False,
                                           "ResourceTypes": ["AWS::EC2::SecurityGroup"]},
                        "RecordingMode": {"RecordingFrequency": "CONTINUOUS"}}}
@@ -108,7 +108,9 @@ def build():
     r["ResponseRole"] = role("lambda.amazonaws.com", [
         allow(["s3:GetBucketPublicAccessBlock", "s3:PutBucketPublicAccessBlock"], arn("TestBucket")),
         allow("ec2:DescribeSecurityGroups", "*"),
-        allow(["dynamodb:GetItem", "dynamodb:UpdateItem"], arn("EventTable")),
+        allow("dynamodb:GetItem", arn("EventTable")),
+        allow("dynamodb:UpdateItem", arn("EventTable"), Condition={"ForAllValues:StringNotEquals": {
+            "dynamodb:LeadingKeys": ["CONTROL#S3"]}, "Null": {"dynamodb:LeadingKeys": "false"}}),
         allow("sns:Publish", ref("Alerts")),
         allow(["logs:CreateLogStream", "logs:PutLogEvents"], log_arn),
     ])

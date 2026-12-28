@@ -44,3 +44,16 @@ Evaluate event delivery delays, best-effort delivery, possible duplicate message
 ## Future pilot recommendations
 
 Consider periodic reconciliation, EventBridge/Lambda dead-letter handling, stronger workflow coordination, more misconfiguration types, centralized multi-account logging, approved change windows, and formal alert latency objectives. Tie recommendations to actual observed limitations and costs.
+
+## Enhancement acceptance — live results pending
+
+| New check | Required evidence | Status |
+| --- | --- | --- |
+| Budget configuration | Account-wide monthly amount, actual/forecast thresholds, email recipient | NOT RUN |
+| Approved maintenance | Approval reference, expiry, REVIEW_REQUIRED result, redacted received alert | NOT RUN |
+| Maintenance end | All four S3 flags restored and control cleared | NOT RUN |
+| Recovery | Only controlled SSH rule removed, other rules preserved, fresh COMPLIANT evaluation | NOT RUN |
+| Quantitative batch | Three remediation runs, three network runs, one each IAM/storage/permitted run; all attempts included | NOT RUN |
+| Timing and delivery | Acceptance summary plus correlated private email receipts | NOT RUN |
+
+Follow [enhancements.md](enhancements.md). Attach new live evidence separately from historical lab evidence. Offline test results verify software logic and do not satisfy the live rows above.

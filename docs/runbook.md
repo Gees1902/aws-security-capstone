@@ -37,3 +37,7 @@ Inspect the CloudFormation Events tab for the earliest failed resource. Correct 
 ## Cleanup verification
 
 Export the evidence and required logs. Run cleanup. Confirm the stack is deleted and inspect the Region for the test bucket, group, VPC, Lambda, EventBridge rules, Config rule, SNS topic, DynamoDB table, log group, alarm, and lab-created roles. When a recorder was reused, it remains managed by its original owner. Record any retained audit bucket and its eventual deletion. Review billing after usage has posted and record delayed charges.
+
+## Enhanced maintenance and secure recovery
+
+The operator-only maintenance window, exact test-rule recovery, and deployment rollback procedure are documented in [the enhancement guide](enhancements.md). Run `scripts/operator_controls.py maintenance-end --profile gloria` to restore verified S3 flags and end a window, or `scripts/operator_controls.py recover --profile gloria` for bounded lab recovery. Use the approved operator identity; these are not test-role commands. These procedures have offline coverage but require live validation before being recorded as proven operational recovery.

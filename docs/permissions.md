@@ -10,13 +10,13 @@ Provisioning authority is separate from the limited runtime and test roles. The 
 
 - Read and write public access settings on TestBucket only.
 - Read security group configuration using ec2:DescribeSecurityGroups.
-- Read and update items in EventTable only.
+- Read items in EventTable; update event-state items with a condition excluding the reserved `CONTROL#S3` operator key. No PutItem or DeleteItem grant.
 - Publish to Alerts only.
 - Create log streams and write events in the response log group only.
 
 ## Config role when the lab creates a recorder
 
-- Describe security groups, rules, interfaces, VPCs, and tags.
+- Use regional `ec2:Describe*` discovery and the required `config:ListDiscoveredResources`, `config:GetComplianceDetailsByConfigRule`, and `config:PutEvaluations` grants. This is a broad metadata-read grant; review it before production use.
 - Inspect the audit bucket ACL and list that bucket.
 - Write Config records under the lab's designated audit prefix.
 
@@ -29,3 +29,7 @@ Provisioning authority is separate from the limited runtime and test roles. The 
 - Access to audit bucket settings is excluded. test-iam verifies this read restriction with an expected AccessDenied result.
 
 Describe operations, CloudTrail LookupEvents, and Config evaluation reads use Resource '*' where the API requires or exposes account-level metadata. The recorder's discovery permissions therefore cover regional security-group metadata. Mutation permissions are bound to the designated resources. The test role intentionally permits simulation within the lab and should be removed with cleanup.
+
+## Separate operator controls
+
+Maintenance-control writes are not granted to runtime or test roles. See [operator permissions](operator-permissions.md) for the bounded operator workflow and [the enhancement guide](enhancements.md) for deployment and live verification.
