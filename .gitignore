@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.aws/
+.env*
+*.pem
+*.key
+evidence/*
+!evidence/.gitkeep

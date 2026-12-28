@@ -1,0 +1,1023 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Capstone security controls monitoring and response lab",
+  "Parameters": {
+    "AlertEmail": {
+      "Type": "String",
+      "AllowedPattern": "[^@ ]+@[^@ ]+\\.[^@ ]+"
+    },
+    "TestPrincipalArn": {
+      "Type": "String",
+      "Description": "IAM user or IAM role ARN allowed to assume the lab test role",
+      "AllowedPattern": "arn:aws:iam::[0-9]{12}:(user|role)/.+"
+    },
+    "CreateConfigRecorder": {
+      "Type": "String",
+      "Default": "true",
+      "AllowedValues": [
+        "true",
+        "false"
+      ]
+    }
+  },
+  "Conditions": {
+    "CreateRecorder": {
+      "Fn::Equals": [
+        {
+          "Ref": "CreateConfigRecorder"
+        },
+        "true"
+      ]
+    },
+    "ReuseRecorder": {
+      "Fn::Not": [
+        {
+          "Condition": "CreateRecorder"
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "TestBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "AWS-Security-Capstone"
+          }
+        ]
+      }
+    },
+    "AuditBucket": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "AWS-Security-Capstone"
+          }
+        ]
+      }
+    },
+    "AuditPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "AuditBucket"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "s3:GetBucketAcl",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AuditBucket",
+                  "Arn"
+                ]
+              },
+              "Principal": {
+                "Service": "cloudtrail.amazonaws.com"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/${AWS::StackName}-trail"
+                  }
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "${AuditBucket.Arn}/cloudtrail/AWSLogs/${AWS::AccountId}/*"
+              },
+              "Principal": {
+                "Service": "cloudtrail.amazonaws.com"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/${AWS::StackName}-trail"
+                  },
+                  "s3:x-amz-acl": "bucket-owner-full-control"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "s3:GetBucketAcl",
+                "s3:ListBucket"
+              ],
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AuditBucket",
+                  "Arn"
+                ]
+              },
+              "Principal": {
+                "Service": "config.amazonaws.com"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "${AuditBucket.Arn}/config/AWSLogs/${AWS::AccountId}/Config/*"
+              },
+              "Principal": {
+                "Service": "config.amazonaws.com"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  },
+                  "s3:x-amz-acl": "bucket-owner-full-control"
+                }
+              }
+            },
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "AuditBucket",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${AuditBucket.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Trail": {
+      "Type": "AWS::CloudTrail::Trail",
+      "DependsOn": "AuditPolicy",
+      "Properties": {
+        "TrailName": {
+          "Fn::Sub": "${AWS::StackName}-trail"
+        },
+        "IsLogging": true,
+        "IsMultiRegionTrail": false,
+        "IncludeGlobalServiceEvents": true,
+        "EnableLogFileValidation": true,
+        "S3BucketName": {
+          "Ref": "AuditBucket"
+        },
+        "S3KeyPrefix": "cloudtrail",
+        "EventSelectors": [
+          {
+            "IncludeManagementEvents": true,
+            "ReadWriteType": "All"
+          }
+        ]
+      }
+    },
+    "LabVpc": {
+      "Type": "AWS::EC2::VPC",
+      "Properties": {
+        "CidrBlock": "10.90.0.0/24",
+        "EnableDnsSupport": true,
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-vpc"
+            }
+          }
+        ]
+      }
+    },
+    "TestSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Unattached capstone test group",
+        "VpcId": {
+          "Ref": "LabVpc"
+        },
+        "SecurityGroupIngress": [],
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "AWS-Security-Capstone"
+          }
+        ]
+      }
+    },
+    "ConfigRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "config.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "LabPermissions",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ec2:DescribeSecurityGroups",
+                    "ec2:DescribeSecurityGroupRules",
+                    "ec2:DescribeTags",
+                    "ec2:DescribeVpcs",
+                    "ec2:DescribeNetworkInterfaces"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetBucketAcl",
+                    "s3:ListBucket"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "AuditBucket",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:PutObject",
+                  "Resource": {
+                    "Fn::Sub": "${AuditBucket.Arn}/config/AWSLogs/${AWS::AccountId}/Config/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "s3:x-amz-acl": "bucket-owner-full-control"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Condition": "CreateRecorder"
+    },
+    "Recorder": {
+      "Type": "AWS::Config::ConfigurationRecorder",
+      "Condition": "CreateRecorder",
+      "Properties": {
+        "StartedOnCreate": false,
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-recorder"
+        },
+        "RoleARN": {
+          "Fn::GetAtt": [
+            "ConfigRole",
+            "Arn"
+          ]
+        },
+        "RecordingGroup": {
+          "AllSupported": false,
+          "IncludeGlobalResourceTypes": false,
+          "ResourceTypes": [
+            "AWS::EC2::SecurityGroup"
+          ]
+        },
+        "RecordingMode": {
+          "RecordingFrequency": "CONTINUOUS"
+        }
+      }
+    },
+    "Channel": {
+      "Type": "AWS::Config::DeliveryChannel",
+      "Condition": "CreateRecorder",
+      "DependsOn": [
+        "Recorder",
+        "AuditPolicy"
+      ],
+      "Properties": {
+        "S3BucketName": {
+          "Ref": "AuditBucket"
+        },
+        "S3KeyPrefix": "config"
+      }
+    },
+    "SshRule": {
+      "Type": "AWS::Config::ConfigRule",
+      "Condition": "CreateRecorder",
+      "DependsOn": [
+        "Channel"
+      ],
+      "Properties": {
+        "ConfigRuleName": {
+          "Fn::Sub": "${AWS::StackName}-restricted-ssh"
+        },
+        "Scope": {
+          "ComplianceResourceTypes": [
+            "AWS::EC2::SecurityGroup"
+          ],
+          "ComplianceResourceId": {
+            "Ref": "TestSecurityGroup"
+          }
+        },
+        "Source": {
+          "Owner": "AWS",
+          "SourceIdentifier": "INCOMING_SSH_DISABLED"
+        }
+      }
+    },
+    "ExistingSshRule": {
+      "Type": "AWS::Config::ConfigRule",
+      "Condition": "ReuseRecorder",
+      "Properties": {
+        "ConfigRuleName": {
+          "Fn::Sub": "${AWS::StackName}-restricted-ssh"
+        },
+        "Scope": {
+          "ComplianceResourceTypes": [
+            "AWS::EC2::SecurityGroup"
+          ],
+          "ComplianceResourceId": {
+            "Ref": "TestSecurityGroup"
+          }
+        },
+        "Source": {
+          "Owner": "AWS",
+          "SourceIdentifier": "INCOMING_SSH_DISABLED"
+        }
+      }
+    },
+    "Alerts": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+        "Subscription": [
+          {
+            "Protocol": "email",
+            "Endpoint": {
+              "Ref": "AlertEmail"
+            }
+          }
+        ]
+      }
+    },
+    "EventTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "eventId",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "eventId",
+            "KeyType": "HASH"
+          }
+        ],
+        "TimeToLiveSpecification": {
+          "AttributeName": "expiresAt",
+          "Enabled": true
+        }
+      }
+    },
+    "ResponseRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "LabPermissions",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetBucketPublicAccessBlock",
+                    "s3:PutBucketPublicAccessBlock"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "TestBucket",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "ec2:DescribeSecurityGroups",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:UpdateItem"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "EventTable",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "sns:Publish",
+                  "Resource": {
+                    "Ref": "Alerts"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-response:*"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ResponseLog": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-response"
+        },
+        "RetentionInDays": 14
+      }
+    },
+    "Response": {
+      "Type": "AWS::Lambda::Function",
+      "DependsOn": "ResponseLog",
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-response"
+        },
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "ResponseRole",
+            "Arn"
+          ]
+        },
+        "Timeout": 45,
+        "MemorySize": 128,
+        "Environment": {
+          "Variables": {
+            "TEST_BUCKET": {
+              "Ref": "TestBucket"
+            },
+            "SECURITY_GROUP": {
+              "Ref": "TestSecurityGroup"
+            },
+            "CONFIG_RULE": {
+              "Fn::If": [
+                "CreateRecorder",
+                {
+                  "Ref": "SshRule"
+                },
+                {
+                  "Ref": "ExistingSshRule"
+                }
+              ]
+            },
+            "ALERT_TOPIC": {
+              "Ref": "Alerts"
+            },
+            "EVENT_TABLE": {
+              "Ref": "EventTable"
+            },
+            "LAB_ACCOUNT": {
+              "Ref": "AWS::AccountId"
+            },
+            "RESPONSE_ROLE_ARN": {
+              "Fn::GetAtt": [
+                "ResponseRole",
+                "Arn"
+              ]
+            }
+          }
+        },
+        "Code": {
+          "ZipFile": "\"\"\"Event-driven lab response. Packaged into CloudFormation by build_template.py.\"\"\"\nimport json\nimport logging\nimport os\nimport time\nfrom datetime import datetime, timezone\n\nimport boto3\nfrom botocore.exceptions import ClientError\n\nLOG = logging.getLogger()\nLOG.setLevel(logging.INFO)\nFLAGS = (\"BlockPublicAcls\", \"IgnorePublicAcls\", \"BlockPublicPolicy\", \"RestrictPublicBuckets\")\nS3_EVENTS = {\"PutBucketPublicAccessBlock\", \"DeleteBucketPublicAccessBlock\", \"DeletePublicAccessBlock\"}\n\n\ndef utc_now():\n    return datetime.now(timezone.utc).isoformat()\n\n\ndef emit(record):\n    LOG.info(json.dumps(record, default=str))\n    return record\n\n\ndef is_public_ssh(permissions):\n    for rule in permissions:\n        protocol = str(rule.get(\"IpProtocol\"))\n        exposes_ssh = protocol == \"-1\" or (\n            protocol in (\"tcp\", \"6\")\n            and rule.get(\"FromPort\", 65536) <= 22 <= rule.get(\"ToPort\", -1)\n        )\n        public = any(x.get(\"CidrIp\") == \"0.0.0.0/0\" for x in rule.get(\"IpRanges\", []))\n        public |= any(x.get(\"CidrIpv6\") == \"::/0\" for x in rule.get(\"Ipv6Ranges\", []))\n        if exposes_ssh and public:\n            return True\n    return False\n\n\ndef event_kind(event):\n    if event.get(\"account\") != os.environ[\"LAB_ACCOUNT\"] or event.get(\"region\") != os.environ[\"AWS_REGION\"]:\n        return None\n    detail = event.get(\"detail\", {})\n    if event.get(\"source\") == \"aws.s3\" and event.get(\"detail-type\") == \"AWS API Call via CloudTrail\":\n        bucket = detail.get(\"requestParameters\", {}).get(\"bucketName\")\n        issuer = detail.get(\"userIdentity\", {}).get(\"sessionContext\", {}).get(\"sessionIssuer\", {}).get(\"arn\")\n        if issuer == os.environ[\"RESPONSE_ROLE_ARN\"]:\n            return None\n        if (detail.get(\"eventSource\") == \"s3.amazonaws.com\"\n                and detail.get(\"eventName\") in S3_EVENTS\n                and not detail.get(\"errorCode\")\n                and bucket == os.environ[\"TEST_BUCKET\"]):\n            return \"s3\"\n    if event.get(\"source\") == \"aws.config\" and event.get(\"detail-type\") == \"Config Rules Compliance Change\":\n        if (detail.get(\"configRuleName\") == os.environ[\"CONFIG_RULE\"]\n                and detail.get(\"resourceId\") == os.environ[\"SECURITY_GROUP\"]\n                and detail.get(\"resourceType\") == \"AWS::EC2::SecurityGroup\"\n                and detail.get(\"newEvaluationResult\", {}).get(\"complianceType\") == \"NON_COMPLIANT\"):\n            return \"network\"\n    return None\n\n\ndef restore_bucket():\n    s3 = boto3.client(\"s3\")\n    args = {\"Bucket\": os.environ[\"TEST_BUCKET\"], \"ExpectedBucketOwner\": os.environ[\"LAB_ACCOUNT\"]}\n    try:\n        before = s3.get_public_access_block(**args)[\"PublicAccessBlockConfiguration\"]\n    except ClientError as error:\n        if error.response[\"Error\"][\"Code\"] != \"NoSuchPublicAccessBlockConfiguration\":\n            raise\n        before = {}\n    if all(before.get(flag) is True for flag in FLAGS):\n        return {\"action\": \"NO_CHANGE\", \"resource\": args[\"Bucket\"], \"before\": before}\n    s3.put_public_access_block(**args, PublicAccessBlockConfiguration=dict.fromkeys(FLAGS, True))\n    after = s3.get_public_access_block(**args)[\"PublicAccessBlockConfiguration\"]\n    if not all(after.get(flag) is True for flag in FLAGS):\n        raise RuntimeError(\"Bucket restrictions failed verification\")\n    return {\"action\": \"RESTORED\", \"resource\": args[\"Bucket\"], \"before\": before, \"after\": after}\n\n\ndef check_network():\n    group_id = os.environ[\"SECURITY_GROUP\"]\n    groups = boto3.client(\"ec2\").describe_security_groups(GroupIds=[group_id])[\"SecurityGroups\"]\n    if not is_public_ssh(groups[0].get(\"IpPermissions\", [])):\n        return {\"action\": \"NO_CHANGE\", \"resource\": group_id, \"reason\": \"Current rules restrict SSH\"}\n    return {\"action\": \"NETWORK_ALERT\", \"resource\": group_id,\n            \"reason\": \"Current rules permit public SSH. Follow the response runbook.\"}\n\n\ndef handler(event, context):\n    kind = event_kind(event)\n    if kind is None:\n        return emit({\"action\": \"IGNORED\", \"event_id\": event.get(\"id\"), \"time\": utc_now()})\n    event_id = event.get(\"id\")\n    if not event_id:\n        raise ValueError(\"EventBridge event id is required\")\n    table = boto3.resource(\"dynamodb\").Table(os.environ[\"EVENT_TABLE\"])\n    now = int(time.time())\n    saved = table.get_item(Key={\"eventId\": event_id}, ConsistentRead=True).get(\"Item\", {})\n    if saved.get(\"state\") == \"DONE\":\n        return emit({\"action\": \"DUPLICATE\", \"event_id\": event_id, \"time\": utc_now()})\n    try:\n        table.update_item(\n            Key={\"eventId\": event_id},\n            UpdateExpression=\"SET #s=:processing, leaseUntil=:lease, expiresAt=:expiry\",\n            ConditionExpression=\"attribute_not_exists(eventId) OR (#s <> :done AND leaseUntil < :now)\",\n            ExpressionAttributeNames={\"#s\": \"state\"},\n            ExpressionAttributeValues={\":processing\": \"PROCESSING\", \":done\": \"DONE\", \":lease\": now + 90,\n                                       \":expiry\": now + 86400, \":now\": now},\n        )\n    except ClientError as error:\n        if error.response[\"Error\"][\"Code\"] == \"ConditionalCheckFailedException\":\n            latest = table.get_item(Key={\"eventId\": event_id}, ConsistentRead=True).get(\"Item\", {})\n            if latest.get(\"state\") == \"DONE\":\n                return emit({\"action\": \"DUPLICATE\", \"event_id\": event_id, \"time\": utc_now()})\n        raise\n    try:\n        # A saved result allows notification retries after a successful correction.\n        if saved.get(\"payload\"):\n            result = json.loads(saved[\"payload\"])\n        else:\n            result = restore_bucket() if kind == \"s3\" else check_network()\n            result.update(event_id=event_id, event_time=event.get(\"time\"), observed_at=utc_now(),\n                          actor=event.get(\"detail\", {}).get(\"userIdentity\", {}).get(\"arn\"),\n                          request_id=event.get(\"detail\", {}).get(\"requestID\"))\n            table.update_item(Key={\"eventId\": event_id}, UpdateExpression=\"SET payload=:p\",\n                              ExpressionAttributeValues={\":p\": json.dumps(result)})\n        if result[\"action\"] != \"NO_CHANGE\":\n            notification = boto3.client(\"sns\").publish(\n                TopicArn=os.environ[\"ALERT_TOPIC\"], Subject=\"Capstone \" + result[\"action\"],\n                Message=json.dumps(result, indent=2),\n            )\n            result[\"sns_message_id\"] = notification[\"MessageId\"]\n        table.update_item(Key={\"eventId\": event_id}, UpdateExpression=\"SET #s=:done, leaseUntil=:zero\",\n                          ExpressionAttributeNames={\"#s\": \"state\"},\n                          ExpressionAttributeValues={\":done\": \"DONE\", \":zero\": 0})\n        return emit(result)\n    except Exception as error:\n        emit({\"action\": \"FAILED\", \"event_id\": event_id, \"error\": str(error), \"time\": utc_now()})\n        table.update_item(Key={\"eventId\": event_id}, UpdateExpression=\"SET leaseUntil=:zero\",\n                          ExpressionAttributeValues={\":zero\": 0})\n        # Raising makes Lambda retry. A CloudWatch Errors alarm also notifies SNS.\n        raise\n"
+        }
+      }
+    },
+    "ResponseRetry": {
+      "Type": "AWS::Lambda::EventInvokeConfig",
+      "Properties": {
+        "FunctionName": {
+          "Ref": "Response"
+        },
+        "Qualifier": "$LATEST",
+        "MaximumRetryAttempts": 2,
+        "MaximumEventAgeInSeconds": 3600
+      }
+    },
+    "S3Changes": {
+      "Type": "AWS::Events::Rule",
+      "DependsOn": [
+        "Trail",
+        "ResponseRetry"
+      ],
+      "Properties": {
+        "State": "ENABLED",
+        "EventPattern": {
+          "account": [
+            {
+              "Ref": "AWS::AccountId"
+            }
+          ],
+          "region": [
+            {
+              "Ref": "AWS::Region"
+            }
+          ],
+          "source": [
+            "aws.s3"
+          ],
+          "detail-type": [
+            "AWS API Call via CloudTrail"
+          ],
+          "detail": {
+            "eventSource": [
+              "s3.amazonaws.com"
+            ],
+            "eventName": [
+              "PutBucketPublicAccessBlock",
+              "DeleteBucketPublicAccessBlock",
+              "DeletePublicAccessBlock"
+            ],
+            "errorCode": [
+              {
+                "exists": false
+              }
+            ],
+            "requestParameters": {
+              "bucketName": [
+                {
+                  "Ref": "TestBucket"
+                }
+              ]
+            }
+          }
+        },
+        "Targets": [
+          {
+            "Id": "LabResponse",
+            "Arn": {
+              "Fn::GetAtt": [
+                "Response",
+                "Arn"
+              ]
+            },
+            "RetryPolicy": {
+              "MaximumEventAgeInSeconds": 3600,
+              "MaximumRetryAttempts": 10
+            }
+          }
+        ]
+      }
+    },
+    "S3ChangesPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": {
+          "Ref": "Response"
+        },
+        "Action": "lambda:InvokeFunction",
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "S3Changes",
+            "Arn"
+          ]
+        },
+        "SourceAccount": {
+          "Ref": "AWS::AccountId"
+        }
+      }
+    },
+    "ConfigChanges": {
+      "Type": "AWS::Events::Rule",
+      "DependsOn": [
+        "Trail",
+        "ResponseRetry"
+      ],
+      "Properties": {
+        "State": "ENABLED",
+        "EventPattern": {
+          "account": [
+            {
+              "Ref": "AWS::AccountId"
+            }
+          ],
+          "region": [
+            {
+              "Ref": "AWS::Region"
+            }
+          ],
+          "source": [
+            "aws.config"
+          ],
+          "detail-type": [
+            "Config Rules Compliance Change"
+          ],
+          "detail": {
+            "configRuleName": [
+              {
+                "Fn::If": [
+                  "CreateRecorder",
+                  {
+                    "Ref": "SshRule"
+                  },
+                  {
+                    "Ref": "ExistingSshRule"
+                  }
+                ]
+              }
+            ],
+            "resourceId": [
+              {
+                "Ref": "TestSecurityGroup"
+              }
+            ],
+            "resourceType": [
+              "AWS::EC2::SecurityGroup"
+            ],
+            "newEvaluationResult": {
+              "complianceType": [
+                "NON_COMPLIANT"
+              ]
+            }
+          }
+        },
+        "Targets": [
+          {
+            "Id": "LabResponse",
+            "Arn": {
+              "Fn::GetAtt": [
+                "Response",
+                "Arn"
+              ]
+            },
+            "RetryPolicy": {
+              "MaximumEventAgeInSeconds": 3600,
+              "MaximumRetryAttempts": 10
+            }
+          }
+        ]
+      }
+    },
+    "ConfigChangesPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": {
+          "Ref": "Response"
+        },
+        "Action": "lambda:InvokeFunction",
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "ConfigChanges",
+            "Arn"
+          ]
+        },
+        "SourceAccount": {
+          "Ref": "AWS::AccountId"
+        }
+      }
+    },
+    "ResponseErrors": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-response-errors"
+        },
+        "AlarmDescription": "Lab response failed. Inspect Lambda logs and correct the cause.",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "Response"
+            }
+          }
+        ],
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "AlertPolicy": {
+      "Type": "AWS::SNS::TopicPolicy",
+      "Properties": {
+        "Topics": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sns:Publish",
+              "Resource": {
+                "Ref": "Alerts"
+              },
+              "Principal": {
+                "Service": "cloudwatch.amazonaws.com"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnEquals": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-response-errors"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "TestRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Ref": "TestPrincipalArn"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "LabPermissions",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetBucketPublicAccessBlock",
+                    "s3:PutBucketPublicAccessBlock",
+                    "s3:GetBucketPolicy",
+                    "s3:PutBucketPolicy",
+                    "s3:DeleteBucketPolicy",
+                    "s3:ListBucket"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "TestBucket",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ec2:AuthorizeSecurityGroupIngress",
+                    "ec2:RevokeSecurityGroupIngress"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/${TestSecurityGroup}"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ec2:DescribeSecurityGroups",
+                    "ec2:DescribeNetworkInterfaces",
+                    "config:GetComplianceDetailsByConfigRule",
+                    "cloudtrail:LookupEvents"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "lambda:InvokeFunction",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Response",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "logs:FilterLogEvents",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-response:*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "sns:ListSubscriptionsByTopic",
+                  "Resource": {
+                    "Ref": "Alerts"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "TestBucket": {
+      "Value": {
+        "Ref": "TestBucket"
+      }
+    },
+    "AuditBucket": {
+      "Value": {
+        "Ref": "AuditBucket"
+      }
+    },
+    "SecurityGroup": {
+      "Value": {
+        "Ref": "TestSecurityGroup"
+      }
+    },
+    "VpcId": {
+      "Value": {
+        "Ref": "LabVpc"
+      }
+    },
+    "ConfigRule": {
+      "Value": {
+        "Fn::If": [
+          "CreateRecorder",
+          {
+            "Ref": "SshRule"
+          },
+          {
+            "Ref": "ExistingSshRule"
+          }
+        ]
+      }
+    },
+    "AlertTopic": {
+      "Value": {
+        "Ref": "Alerts"
+      }
+    },
+    "Function": {
+      "Value": {
+        "Ref": "Response"
+      }
+    },
+    "LogGroup": {
+      "Value": {
+        "Ref": "ResponseLog"
+      }
+    },
+    "TestRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "TestRole",
+          "Arn"
+        ]
+      }
+    },
+    "EventTable": {
+      "Value": {
+        "Ref": "EventTable"
+      }
+    },
+    "TrailArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Trail",
+          "Arn"
+        ]
+      }
+    }
+  }
+}
