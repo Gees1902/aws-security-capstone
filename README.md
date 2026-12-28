@@ -71,18 +71,22 @@ Console changes do not update the deployment source automatically. The correctio
 
 ## Result
 
+### Final validation results
 
-Live lab testing has produced the following results. These describe the demonstrated lab, not continuous assurance that a currently deployed stack is healthy.
+- 44 offline tests passed.
+- The nine-run acceptance batch passed: one IAM test, one storage-policy
+  test, one permitted-change test, three remediation tests, and three
+  network tests.
+- Functional and remediation success rates were both 100% for this batch.
+- Six email receipts were manually confirmed. Minute-level timestamps
+  produced a maximum delivery upper bound of 247.21 seconds.
+- Budget configuration, approved maintenance, and secure-baseline
+  recovery were verified separately.
+- Actual-cost reconciliation and AWS cleanup remain pending.
 
-| Check | Observed status | Evidence follow-up |
-| --- | --- | --- |
-| IAM boundary check | Script completed with the expected audit-bucket settings denial | Retain the denial response and policy review |
-| Public storage policy | Rejected with Block Public Access attribution | Retain the rejection details |
-| Storage remediation | Automated checks passed and a restoration email was received | Preserve before/after flags and matching event identifiers |
-| Duplicate-event replay | Returned a duplicate result | Preserve the replay record |
-| Permitted change | Automated checks passed | Document the inbox observation window |
-| Network detection and recovery | Test completion and alert receipt reported during the walkthrough | Assemble the noncompliance, email, removal, and restored-compliance evidence |
-| Evidence collector | Completed after a null-handling correction | Review exported records for coverage of the required actions |
+![Offline test results](screenshots/32-offline-tests-44-passed.png)
+
+![Acceptance report](screenshots/33-acceptance-report-pass.png)
 
 The [validation report](docs/test-report.md) is the place to record final evidence, exact timings, and unresolved gaps. A script completion message alone does not prove every acceptance requirement.
 

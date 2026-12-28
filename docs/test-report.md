@@ -45,15 +45,29 @@ Evaluate event delivery delays, best-effort delivery, possible duplicate message
 
 Consider periodic reconciliation, EventBridge/Lambda dead-letter handling, stronger workflow coordination, more misconfiguration types, centralized multi-account logging, approved change windows, and formal alert latency objectives. Tie recommendations to actual observed limitations and costs.
 
-## Enhancement acceptance — live results pending
+## ## Enhancement acceptance — verified results
 
-| New check | Required evidence | Status |
-| --- | --- | --- |
-| Budget configuration | Account-wide monthly amount, actual/forecast thresholds, email recipient | NOT RUN |
-| Approved maintenance | Approval reference, expiry, REVIEW_REQUIRED result, redacted received alert | NOT RUN |
-| Maintenance end | All four S3 flags restored and control cleared | NOT RUN |
-| Recovery | Only controlled SSH rule removed, other rules preserved, fresh COMPLIANT evaluation | NOT RUN |
-| Quantitative batch | Three remediation runs, three network runs, one each IAM/storage/permitted run; all attempts included | NOT RUN |
-| Timing and delivery | Acceptance summary plus correlated private email receipts | NOT RUN |
+Validation completed December 27–28, 2026, Central Time.
+
+| Check | Observed result |
+| --- | --- |
+| Offline regression tests | 44 tests passed. |
+| Nine-run acceptance batch | PASS: one IAM, one storage-policy, one permitted-change, three remediation, and three network tests. |
+| Functional success | 100% for the selected acceptance batch. |
+| Remediation success | 100% for the selected acceptance batch. |
+| Email delivery | Six receipts manually confirmed against test events. |
+| Email timing | Maximum conservative delivery upper bound: 247.21 seconds, within the 900-second target. Inbox timestamps had minute-level precision. |
+| Budget configuration | $25 monthly account-wide budget; actual-spend thresholds of 80% and 100%, forecast threshold of 100%, and verified recipient. Spending-alert delivery was not tested. |
+| Approved maintenance | REVIEW_REQUIRED notification received; maintenance ended with all four S3 protections restored and the control record cleared. |
+| Standalone recovery | Secure baseline verified: all four S3 protections enabled and no public SSH remaining. No test rule required removal during this invocation. |
+| Final closure | Actual-cost reconciliation and AWS cleanup remain pending. |
+
+The acceptance report contained no failures or pending items for its
+selected test batch. This does not establish continuous protection or
+complete project closure. Original emails and raw evidence remain private.
+
+![Offline test results](../screenshots/32-offline-tests-44-passed.png)
+
+![Acceptance report](../screenshots/33-acceptance-report-pass.png)
 
 Follow [enhancements.md](enhancements.md). Attach new live evidence separately from historical lab evidence. Offline test results verify software logic and do not satisfy the live rows above.
