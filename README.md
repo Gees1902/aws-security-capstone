@@ -353,6 +353,9 @@ The repository's `.gitignore` should exclude `.venv/`, `__pycache__/`, `*.pyc`, 
 ## Author
 
 **Gloria Page** — AWS cloud engineering and cloud security.
+### https://gloriapage.com/
+### https://github.com/Gees1902/aws-security-capstone
+### https://www.linkedin.com/in/gloriapage-cloudsec/
 
 ## Sources
 
