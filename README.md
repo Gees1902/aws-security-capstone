@@ -1,7 +1,7 @@
 # Mitigating Common Cloud Storage Misconfigurations in AWS Web
 # AWS Security Controls and Monitoring
 
-This is a AWS cloud security lab that prevents selected unsafe storage changes, detects unrestricted SSH access, sends email notifications, and automatically restores weakened S3 public access protections.
+This is an AWS cloud security lab that prevents selected unsafe storage changes, detects unrestricted SSH access, sends email notifications, and automatically restores weakened S3 public access protections.
 
 Built by **Gloria Page** as an **IT Specialist capstone**, this project demonstrates preventive controls, configuration monitoring, event-driven response, and evidence-based validation. It uses an isolated test environment with synthetic data and no production workloads.
 
@@ -43,6 +43,8 @@ I built a CloudFormation-based lab with an encrypted test bucket, a separate aud
 
 The storage workflow restores selected weakened public access restrictions. The network workflow detects unrestricted SSH access and sends an alert; the test script or administrator removes the rule. These workflows demonstrate different response responsibilities.
 
+Implemented enhancements include a time-limited approved-maintenance control, a separate operator recovery tool, a quantitative acceptance report, and an optional account-wide budget stack. See the [enhancement guide](docs/enhancements.md) for their workflows and permission boundaries.
+
 ## Decisions I made
 
 | Decision | Reason and tradeoff |
@@ -59,15 +61,15 @@ The storage workflow restores selected weakened public access restrictions. The 
 
 | Issue encountered | Diagnosis and correction | Verification or remaining work |
 | --- | --- | --- |
-| Config evaluations failed with `AccessDeniedException` | The role lacked `config:PutEvaluations`. I updated the role permissions. | Later evaluation status showed a successful evaluation. Preserve the source-policy correction. |
-| No security groups appeared in Config discovery | Recorder settings alone did not establish successful resource discovery. I checked recorder health and investigated denied EC2 discovery actions. | Discovery later listed the test group. Reconcile the working permissions with CloudFormation. |
-| Recorder startup needed a separate deployment step | The working deployment used `StartedOnCreate: false`, followed by an explicit recorder start. | Verify recorder status after every deployment. Automating this sequence remains follow-up work. |
+| Config evaluations failed with `AccessDeniedException` | The role lacked `config:PutEvaluations`. I updated the role permissions. | The corrected source includes the required Config actions; live evaluation succeeded. |
+| No security groups appeared in Config discovery | Recorder settings alone did not establish successful resource discovery. I checked recorder health and investigated denied EC2 discovery actions. | Regional discovery permissions were incorporated into the template generator; discovery later listed the test group. |
+| Recorder startup needed a separate deployment step | The working deployment used `StartedOnCreate: false`, followed by an explicit recorder start. | The deployment script starts the lab-owned recorder after stack creation. Verify recording status after deployment. |
 | Evidence collection raised a `NoneType` error | Some events contained an explicit null `requestParameters`. I used `(event.get("requestParameters") or {})` before accessing nested values. | Collection subsequently returned an evidence folder without a traceback. Export coverage still needs review. |
 | Python code was entered in PowerShell and a subsequent edit caused a syntax error | The correction belonged in `scripts/lab.py`, with valid Python syntax, rather than at the PowerShell prompt. | A later collection run completed. Verify the saved source before rerunning. |
 | Browser-login credentials needed a local dependency | The walkthrough required `botocore[crt]` in the local Python environment. | Preserve the dependency when using that authentication method. |
 
 
-Console changes do not update the deployment source automatically. The corrections below must be checked in the generator and scripts before claiming a clean, reproducible redeployment.
+The source corrections below were incorporated into the implementation used for validation. Future deployments still require fresh account, recorder, subscription, and test checks.
 
 ## Result
 
@@ -214,7 +216,7 @@ acceptance, budget deployment, and recovery details.
 
 ### Step 1 Open in VS Code
 
-Extract this ZIP and use File > Open Folder to open `aws-security-capstone`. In Terminal > New Terminal choose PowerShell.
+Clone this repository or extract its ZIP, then use File > Open Folder to open `aws-security-capstone`. In Terminal > New Terminal choose PowerShell.
 
 ```powershell
 aws --version
@@ -254,16 +256,16 @@ py -m venv .venv
 
 The offline tests use fake clients and require no AWS credentials. Regenerate `infrastructure/template.json` whenever you change `src/response.py`. Deploy also regenerates it automatically.
 
-### Deployment corrections from live testing
+### Implemented corrections from live testing
 
-Before reproducing the lab, reconcile these corrections with your current source files. Editing an AWS console policy does not update the CloudFormation generator. The earlier source review identified these areas as requiring reconciliation; this README update does not verify their current implementation.
+The implementation includes the corrections discovered during live testing. Keep these behaviors when modifying the generator or deployment scripts. Editing a console policy alone does not update the deployment source.
 
 1. **Config role permissions:** the working lab required regional EC2 discovery permissions and the Config actions `config:ListDiscoveredResources`, `config:GetComplianceDetailsByConfigRule`, and `config:PutEvaluations`. The working EC2 read statement used `ec2:Describe*` on `*`, restricted by `aws:RequestedRegion` to `us-east-1`. Preserve the audit-bucket delivery statements. This is a broader metadata-read grant, so document it rather than describing it as resource-specific read access.
-2. **Recorder startup:** the successful deployment used `StartedOnCreate: false` on the created recorder, followed by an explicit start after stack creation. Preserve that two-stage process when using this version of the deployment tool.
+2. **Recorder startup:** the successful deployment used `StartedOnCreate: false` on the created recorder, followed by an explicit start after stack creation. The deployment script performs this start for a lab-owned recorder after the stack completes.
 3. **Collector null handling:** in `scripts/lab.py`, use `(event.get("requestParameters") or {})` before accessing `groupId` or `bucketName`. A default passed to `get()` alone does not replace an explicit JSON null.
 4. **Local dependency:** preserve `botocore[crt]` in the local dependency setup when using browser-login credentials.
 
-Make these changes in the source, regenerate the template, and rerun affected checks. These notes document required corrections; this README does not itself change the scripts.
+The collector also filters network events by `groupId` and storage events by `bucketName`. Regenerate the template and rerun affected checks after future source changes.
 
 ### Step 3 Review the design and account
 
@@ -282,7 +284,7 @@ Review existing trails because an additional trail can incur additional manageme
 Provide the IAM user or IAM role ARN that your deployment profile uses. For an assumed role, use the underlying IAM role ARN with its full path, available in IAM. An STS assumed-role session ARN is a different value. The caller also needs `sts:AssumeRole` permission on the created test role. Provisioning permissions are described in `docs/permissions.md`.
 
 ```powershell
-$AlertEmail = "pagegeesp18@gmail.com"
+$AlertEmail = Read-Host "Enter your alert email address"
 $TestPrincipalArn = "arn:aws:iam::123456789012:role/YOUR-LAB-ROLE"
 
 .\.venv\Scripts\python.exe scripts\lab.py deploy `
@@ -345,7 +347,16 @@ Follow `docs/evidence-checklist.md`. Record expected versus observed outcomes, t
 
 ### Step 7 Remove resources
 
-Export the required evidence and audit records first. The default cleanup deletes the stack and retains the audit bucket for your report.
+Export the required evidence, response logs, and DynamoDB records first. The demonstrated export preserved 211 audit files and 13 event-tracking records privately. On Windows, some Config object keys contain characters such as colons that cannot be used directly in local filenames. Preserve those objects using safe local filenames and a manifest mapping them to their original S3 keys; verify download failures before deleting the source.
+
+For a **lab-owned** recorder, stop recording before cleanup and verify `recording` is `false`. This resolved the observed delivery-channel deletion failure. Skip this step when using `--reuse-config`; a shared recorder belongs to its existing owner. With a custom stack name, use its actual recorder name.
+
+```powershell
+aws configservice stop-configuration-recorder --configuration-recorder-name capstone-security-recorder --profile $LabProfile --region us-east-1
+aws configservice describe-configuration-recorder-status --profile $LabProfile --region us-east-1 --no-cli-pager
+```
+
+The default cleanup deletes the stack and retains the audit bucket for your report.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\lab.py cleanup --profile $LabProfile
@@ -359,6 +370,15 @@ If you want the same cleanup command to permanently remove the audit records too
 
 If you already completed default cleanup, the output identifies the retained bucket. After exporting its contents, remove that exact bucket through S3 or the AWS CLI. Retained audit data can continue to incur storage charges until removed. Earlier failed deployments may also have retained audit buckets. Inventory those separately rather than assuming cleanup of the current stack removes them. The response log group and deduplication table are deleted with the stack, so export those records before cleanup.
 
+If you deployed the optional budget stack, remove it separately after recording its configuration:
+
+```powershell
+aws cloudformation delete-stack --stack-name capstone-security-budget --profile $LabProfile --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name capstone-security-budget --profile $LabProfile --region us-east-1
+```
+
+Confirm deletion of each intended stack and retained bucket. Cleanup of this lab does not remove unrelated account resources or rule out delayed billing updates.
+
 ## Troubleshooting reference
 
 | Symptom | Check or corrective action |
@@ -371,7 +391,8 @@ If you already completed default cleanup, the output identifies the retained buc
 | Collector raises a `NoneType` error | Apply the null-safe `requestParameters` handling described above. |
 | Email does not arrive | Confirm the subscription, inspect response logs and spam folders, and distinguish SNS publication acceptance from inbox receipt. |
 | Relevant CloudTrail records are absent | Allow for delivery delay and repeat collection while the events remain within the collector's 24-hour lookback. |
-| Cleanup fails | Review CloudFormation stack events and remaining resources. Export required records before removing retained audit data. |
+| Cleanup fails on the Config delivery channel | Stop only the lab-owned recorder, verify recording is false, inspect stack events, and retry deletion. Preserve shared Config infrastructure. |
+| S3 export fails on Windows filenames | Use safe local filenames with a manifest preserving original object keys; verify export completeness before deleting AWS records. |
 
 ## Cost estimate
 
@@ -410,8 +431,12 @@ The repository's `.gitignore` should exclude `.venv/`, `__pycache__/`, `*.pyc`, 
 - Duplicate-event tracking reduces repeated processing. Retries and publication boundaries can still produce duplicate notifications.
 - Finite observation of a permitted change cannot prove that no delayed notification will ever arrive.
 - The empty bucket and unattached security group limit the test's impact. Production adoption requires a separate review of permissions, retention, exception handling, recovery, and ownership.
-- Future work includes automating recorder startup in the deployment workflow, validating clean redeployment from corrected source, and improving evidence-to-requirement traceability.
-- Peer-review enhancements remain proposed until implemented and tested: spending notifications, approved-change safeguards, quantitative acceptance targets, and a documented recovery procedure.
+- Approved maintenance was tested for the designated identity and bucket. Expiry restores normal enforcement on the next matching event; it does not schedule immediate restoration. End the window explicitly and verify secure settings. Independent two-person approval and stronger coordination for concurrent events remain future work.
+- The $25 monthly account-wide budget configuration was verified. Spending-triggered notification delivery was not tested. Budget notifications can be delayed and do not enforce a spending cap.
+- The standalone recovery invocation verified an already secure baseline; no SSH test rule needed removal in that invocation. Separate network tests demonstrated test-rule removal and restored compliance.
+- The nine-run batch is a small set of controlled scenarios. Its 100% success rates do not establish production reliability, and minute-precision inbox observations provide latency upper bounds.
+- Future work includes periodic reconciliation, failed-target and dead-letter handling, stronger workflow coordination, additional misconfiguration types, multi-account evaluation, and improved evidence-to-requirement traceability.
+- Final billing reconciliation and capstone-only cost attribution remain pending.
 - The project is a lab demonstration. Production use requires stakeholder approval, operational ownership, and additional validation.
 
 ## Documentation
@@ -419,6 +444,8 @@ The repository's `.gitignore` should exclude `.venv/`, `__pycache__/`, `*.pyc`, 
 - [Architecture diagram](docs/architecture.svg)
 - [Architecture notes](docs/architecture.md)
 - [Provisioning permissions](docs/permissions.md)
+- [Operator permissions](docs/operator-permissions.md)
+- [Enhancement guide](docs/enhancements.md)
 - [Response and recovery runbook](docs/runbook.md)
 - [Validation report](docs/test-report.md)
 - [Evidence checklist](docs/evidence-checklist.md)
