@@ -96,58 +96,121 @@ Console changes do not update the deployment source automatically. The correctio
 
 The [validation report](docs/test-report.md) is the place to record final evidence, exact timings, and unresolved gaps. A script completion message alone does not prove every acceptance requirement.
 
+The screenshots below document the tested AWS deployment, security
+controls, approved maintenance, acceptance results, and cleanup.
+The lab resources have been removed; these images record historical
+validation rather than the health of a currently operating service.
+
 ## Implementation & Proof of Screenshot
 
-The progress report contains historical screenshots of storage rejection, restoration checks, duplicate replay, permitted-change testing, evidence collection, and the VS Code project structure. These establish lab progress; they do not establish the health of a currently deployed stack.
-
-| Evidence to publish | What it should demonstrate |
+| Evidence | What it demonstrates |
 | --- | --- |
-| CloudFormation stack and outputs | The lab resources deployed successfully. |
-| Storage test and restoration output | A prohibited policy was rejected and selected protections were restored. |
-| Duplicate replay result | An already processed event was recognized. |
-| Config noncompliance and restored compliance | The test SSH rule was detected and its removal restored compliance. |
-| Redacted notification email | The corresponding alert reached the inbox. |
-| Permitted-change result and observation window | Automated checks passed, with the inbox review documented separately. |
-| Collector output and selected records | Collection completed and the exports contain the expected test actions. |
-| Project structure and source corrections | Deployment, response, tests, and documentation are organized for reproduction. |
+| [Deployment completed](screenshots/03-deployment-complete.png) | The deployment returned the created lab resource identifiers. |
+| [IAM boundary test](screenshots/05-iam-boundary-test.png) | The test role was denied access to audit-bucket settings and the maintenance-control record. |
+| [Public access settings](screenshots/06-s3-public-access-settings.png) | All four test-bucket public access restrictions were enabled. |
+| [Public policy rejected](screenshots/07-public-policy-rejected.png) | Block Public Access rejected the attempted public policy. |
+| [Storage remediation and replay](screenshots/16-storage-remediation-result.png) | Automated restoration passed and a repeated event returned DUPLICATE. |
+| [Restoration email](screenshots/17-storage-restoration-email.png) | The restoration notification reached the inbox. |
+| [Permitted change](screenshots/20-permitted-change-test.png) | Automated checks passed without a required restoration; inbox observation was recorded separately. |
+| [SSH noncompliance](screenshots/11-ssh-noncompliant.png) | Config identified the controlled public SSH rule as noncompliant. |
+| [Network alert email](screenshots/12-ssh-alert-email.png) | The corresponding SSH alert reached the inbox. |
+| [Compliance restored](screenshots/13-ssh-compliance-restored.png) | Compliance returned after the test rule was removed. |
+| [Network run 2](screenshots/13b-network-run2.png) and [run 3](screenshots/13c-network-run3.png) | Additional network validation runs passed. |
+| [Remediation run 2](screenshots/16b-storage-remediation-run2.png) and [run 3](screenshots/16c-storage-remediation-run3.png) | Additional restoration and replay checks passed. |
+| [Evidence collection](screenshots/22-evidence-collection.png) | The collector completed and saved local evidence for review. |
+| [Budget configuration](screenshots/27-budget-notifications.png) | The $25 monthly account-wide budget, alert thresholds, and verified recipient were configured. |
+| [Maintenance window](screenshots/28-approved-maintenance-window.png) | A time-limited maintenance record was created for the approved identity. |
+| [Approved change and restoration](screenshots/29-approved-change-and-restoration.png) | REVIEW_REQUIRED was published, followed by restoration of secure bucket settings. |
+| [Maintenance email](screenshots/30-approved-change-email.png) | The approved-change notification reached the inbox. |
+| [Recovery verification](screenshots/31-recovery-verification.png) | All four S3 protections were enabled and no public SSH remained. No test rule required removal during this invocation. |
+| [Offline tests](screenshots/32-offline-tests-44-passed.png) | The updated offline suite passed 44 tests. |
+| [Acceptance report](screenshots/33-acceptance-report-pass.png) | The nine-run batch passed with six recorded email receipts and no failed or pending acceptance items. |
+| [Costs before cleanup](screenshots/34-costs-before-cleanup.png) | Billing displayed $3.49 in account-wide pre-tax service charges, not a capstone-only total. |
+| [Audit export](screenshots/35-audit-export-complete.png) | 211 audit files downloaded with zero reported failures. |
+| [Main stack deleted](screenshots/36-main-stack-deleted.png) | The post-cleanup lookup confirmed the main stack no longer existed. |
+| [Audit bucket deleted](screenshots/37-audit-bucket-deleted.png) | The retained AWS audit bucket was removed after export. |
+| [Budget stack deleted](screenshots/38-budget-stack-deleted.png) | The separate budget stack no longer existed. |
 
-Add reviewed screenshots to a `screenshots/` folder in the repository. The screenshot files are not included with this standalone README. After adding each image, insert its relative path using Markdown, for example:
+### Interpretation of timing and delivery evidence
 
-```markdown
-![Storage rejection and restoration test results](screenshots/storage-remediation.png)
-```
+The first remediation run recorded 11.82 seconds for storage restoration
+and 1.46 seconds for SNS publication acceptance. Publication acceptance
+is separate from inbox delivery.
 
-Use filenames that match the files you actually commit. Include captions stating the test, observed result, and any remaining verification. Redact credentials, email addresses, unnecessary account identifiers, and SNS subscription-management links before publishing.
+Six email receipts were manually confirmed. Minute-level inbox
+timestamps produced a maximum conservative delivery upper bound of
+247.21 seconds. This is not an exact arrival-time measurement.
 
-The observed **24.4 seconds** shown in the earlier storage test covers the recorded test run. It is not an isolated measurement of remediation latency. An SNS message ID proves publication acceptance; inbox evidence establishes receipt.
+Successful collection does not independently establish complete
+CloudTrail event-to-test correlation. Raw records and original emails
+remain private for further review.
+
+See the [validation report](docs/test-report.md) for detailed results,
+failures and retests, costs, limitations, and future recommendations.
 
 ## How to reproduce it
 
-These instructions use the project's existing scripts. Review the live-test corrections before deployment and run tests only against the designated lab resources.
+The demonstrated lab resources were removed after validation. Reproducing
+the project requires a new deployment in an authorized AWS lab account.
+Deployment starts billable services.
+
+Use the corrected source in this repository. Run tests sequentially
+against the designated lab resources, preserve the evidence, and follow
+the cleanup procedure when finished.
 
 ### Prerequisites
 
-- An authorized AWS lab account and permissions described in [permissions.md](docs/permissions.md).
-- An AWS CLI version supporting your selected authentication method; the earlier browser-login walkthrough used AWS CLI v2.32.0 or later.
-- Python 3, Git, and VS Code. The original local walkthrough used Python 3.13.
-- An email inbox for confirming the SNS subscription and observing test notifications.
+- An authorized AWS lab account and provisioning permissions described
+  in [permissions.md](docs/permissions.md).
+- An AWS CLI installation supporting the authentication method configured
+  for your named profile.
+- Python 3, Git, and VS Code. The demonstrated local environment used
+  Python 3.13.
+- Project dependencies installed from requirements.txt, including
+  botocore[crt] for the demonstrated browser-login configuration.
 - PowerShell for the commands below.
+- An email inbox for confirming SNS subscriptions and receiving alerts.
+- Separately authorized operator permissions for maintenance and recovery,
+  described in [operator-permissions.md](docs/operator-permissions.md).
+- Appropriate billing-management permissions if deploying the optional
+  budget stack.
 
-Use the IAM identity intended for the lab and verify the account before deployment. Keep credentials outside the repository.
+Verify the account and Region before deployment. Keep credentials outside
+the repository. The demonstrated profile was gloria, and the Region was
+us-east-1; substitute your own authorized profile when reproducing.
+
+Inspect existing Config recorders and CloudTrail trails before creating
+resources. Use --reuse-config only when the existing recorder meets the
+documented requirements, and preserve that ownership choice on updates.
+Do not alter or remove shared infrastructure through this lab.
 
 ### Scope
 
 | Requirement | Implementation | Verification |
 | --- | --- | --- |
-| Least privilege | Separate Config, response, and test roles | `test-iam` and policy review |
-| S3 protection | Four bucket Block Public Access settings and encryption | `test-storage` |
-| Activity logging | Regional CloudTrail management-event trail and dedicated audit bucket | `collect` and CloudTrail console |
-| Resource evaluation | Continuous Config recording and restricted SSH rule scoped to test group | `test-network` |
-| Alerts | EventBridge invokes response Lambda, which publishes actionable messages to SNS email | Confirm subscription and inspect received email |
-| Automated response | Restore the test bucket's public access restrictions and verify them | `test-remediation` |
-| Alert accuracy | Resource filters, current-state checks, self-event filtering, event-id tracking | `test-permitted`, replay, offline tests |
-| Recovery | Remove the prohibited SSH rule and wait for compliance | `test-network` |
-| Final submission | Diagram, IaC, deployment guide, runbook, test report, costs, cleanup evidence | Complete the documentation checklist |
+| Role separation | Separate Config, response, and test roles; operator authority kept outside the runtime and test roles | test-iam and policy review |
+| S3 protection | Four bucket Block Public Access settings and default encryption | test-storage and settings review |
+| Activity logging | Regional CloudTrail management-event trail and dedicated audit bucket | collect, audit export, and event correlation review |
+| Resource evaluation | Continuous security-group recording and a restricted-SSH rule scoped to the test group | test-network |
+| Security alerts | EventBridge routes matching events to Lambda, which publishes applicable notifications to SNS | Response logs and manually verified inbox receipts |
+| Automated storage response | Restore and verify the test bucket's public access restrictions | test-remediation |
+| Alert accuracy | Resource filters, current-state checks, self-event filtering, and event-ID tracking | test-permitted, duplicate replay, and offline tests |
+| Approved maintenance | Short-lived control tied to the designated bucket, approved identity, change reference, and expiry | operator_controls.py, controlled maintenance test, and REVIEW_REQUIRED email |
+| Secure recovery | Restore all four bucket restrictions and remove only the specifically labeled SSH test rule | operator_controls.py recover; verify remaining rules and fresh Config compliance |
+| Spending notifications | Optional, separate $25 monthly account-wide budget with actual and forecast thresholds | Review budget configuration and recipient verification; this is not a spending cap |
+| Quantitative acceptance | Three remediation runs, three network runs, and one each of IAM, storage-policy, and permitted-change tests | acceptance.py with actual run directories and manual receipt records |
+| Documentation and closure | Architecture, infrastructure source, runbook, validation report, costs, screenshots, evidence export, and cleanup | Documentation checklist and deletion confirmations |
+
+A new deployment creates new resource identifiers and evidence directories.
+Record fresh test outcomes and inbox timestamps rather than copying the
+previous validation results.
+
+The finalize_receipts.py helper records the original confirmed acceptance
+batch. For a new validation batch, use acceptance.py with the new run
+directories and newly observed receipt records.
+
+See the [enhancement guide](docs/enhancements.md) for maintenance,
+acceptance, budget deployment, and recovery details.
 
 ### Step 1 Open in VS Code
 
