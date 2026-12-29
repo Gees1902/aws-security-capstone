@@ -3,7 +3,7 @@
 
 This is an AWS cloud security lab that prevents selected unsafe storage changes, detects unrestricted SSH access, sends email notifications, and automatically restores weakened S3 public access protections.
 
-Built by **Gloria Page** as an **IT Specialist capstone**, this project demonstrates preventive controls, configuration monitoring, event-driven response, and evidence-based validation. It uses an isolated test environment with synthetic data and no production workloads.
+Built by **Gloria Page** as an **IT Specialist Track capstone**, this project demonstrates preventive controls, configuration monitoring, event driven response, and evidence based validation. It uses an isolated test environment with synthetic data and no production workloads.
 
 ## Starting architecture
 
@@ -14,10 +14,10 @@ See the [architecture notes](docs/architecture.md) for design details.
 | Service | Purpose |
 | --- | --- |
 | Amazon S3 | Empty test bucket with encryption and public access restrictions, plus a separate audit bucket |
-| AWS IAM | Separate configuration-recording, response, and test roles |
+| AWS IAM | Separate configuration recording, response, and test roles |
 | Amazon VPC and security groups | Dedicated VPC and unattached security group for controlled network tests |
-| AWS CloudTrail | Regional management-event logging |
-| AWS Config | Continuous security-group recording and a restricted-SSH evaluation scoped to the test group |
+| AWS CloudTrail | Regional management event logging |
+| AWS Config | Continuous security group recording and a restricted SSH evaluation scoped to the test group |
 | Amazon EventBridge | Route matching events to the response function |
 | AWS Lambda | Check current state, restore S3 protections, and publish applicable notifications |
 | Amazon SNS | Deliver email notifications to a confirmed subscription |
@@ -29,13 +29,13 @@ See the [architecture notes](docs/architecture.md) for design details.
 
 - **Storage:** a matching successful change triggers a current-state check. Weakened public access settings are restored and verified before a restoration notification is published.
 - **Network:** a noncompliant evaluation triggers a current-state check and notification. The test script or administrator removes the SSH rule. The response Lambda does not automatically remove it.
-- **Alert accuracy:** resource matching, self-event filtering, current-state checks, and event tracking reduce unnecessary responses. They do not guarantee exactly-once notification delivery.
+- **Alert accuracy:** resource matching, self event filtering, current-state checks, and event tracking reduce unnecessary responses. They do not guarantee exactly once notification delivery.
 
 ## The Problem
 
 Cloud settings can change quickly, and a small configuration mistake can expose information or allow unnecessary administrative access. Manual reviews may miss these changes or discover them after the risk has increased. Administrators also need useful alerts, a record of what happened, and clear recovery instructions.
 
-This capstone addresses that problem through a controlled AWS demonstration. It combines storage restrictions, configuration evaluation, activity logging, email alerts, and a narrowly scoped automated response. The goal is to demonstrate a repeatable detection-and-response workflow and support its results with evidence.
+This capstone addresses that problem through a controlled AWS demonstration. It combines storage restrictions, configuration evaluation, activity logging, email alerts, and a narrowly scoped automated response. The goal is to demonstrate a repeatable detection and response workflow and support its results with evidence.
 
 ## What I built
 
@@ -43,7 +43,7 @@ I built a CloudFormation-based lab with an encrypted test bucket, a separate aud
 
 The storage workflow restores selected weakened public access restrictions. The network workflow detects unrestricted SSH access and sends an alert; the test script or administrator removes the rule. These workflows demonstrate different response responsibilities.
 
-Implemented enhancements include a time-limited approved-maintenance control, a separate operator recovery tool, a quantitative acceptance report, and an optional account-wide budget stack. See the [enhancement guide](docs/enhancements.md) for their workflows and permission boundaries.
+Implemented enhancements include a time limited approved maintenance control, a separate operator recovery tool, a quantitative acceptance report, and an optional account-wide budget stack. See the [enhancement guide](docs/enhancements.md) for their workflows and permission boundaries.
 
 ## Decisions I made
 
@@ -53,8 +53,8 @@ Implemented enhancements include a time-limited approved-maintenance control, a 
 | Keep the test bucket empty and the security group unattached | Limit the impact of deliberate test changes. |
 | Use CloudFormation and Python | Make deployment and testing repeatable, while documenting corrections discovered in the live lab. |
 | Separate recording, response, and test roles | Define responsibilities and restrict where test and response actions apply. The Config discovery grant still requires review. |
-| Automatically restore selected S3 settings | Demonstrate a bounded response that can verify the resulting settings. Network-rule removal remains a separate recovery action. |
-| Check current state and track event identifiers | Reduce stale responses and repeated processing without claiming exactly-once delivery. |
+| Automatically restore selected S3 settings | Demonstrate a bounded response that can verify the resulting settings. Network rule removal remains a separate recovery action. |
+| Check current state and track event identifiers | Reduce stale responses and repeated processing without claiming exactly once delivery. |
 | Record actual observations separately from estimates | Avoid treating script completion, SNS acceptance, or a planning budget as proof of every requirement. |
 
 ## What broke during the process and how I fixed it
@@ -66,7 +66,7 @@ Implemented enhancements include a time-limited approved-maintenance control, a 
 | Recorder startup needed a separate deployment step | The working deployment used `StartedOnCreate: false`, followed by an explicit recorder start. | The deployment script starts the lab-owned recorder after stack creation. Verify recording status after deployment. |
 | Evidence collection raised a `NoneType` error | Some events contained an explicit null `requestParameters`. I used `(event.get("requestParameters") or {})` before accessing nested values. | Collection subsequently returned an evidence folder without a traceback. Export coverage still needs review. |
 | Python code was entered in PowerShell and a subsequent edit caused a syntax error | The correction belonged in `scripts/lab.py`, with valid Python syntax, rather than at the PowerShell prompt. | A later collection run completed. Verify the saved source before rerunning. |
-| Browser-login credentials needed a local dependency | The walkthrough required `botocore[crt]` in the local Python environment. | Preserve the dependency when using that authentication method. |
+| Browser login credentials needed a local dependency | The walkthrough required `botocore[crt]` in the local Python environment. | Preserve the dependency when using that authentication method. |
 
 
 The source corrections below were incorporated into the implementation used for validation. Future deployments still require fresh account, recorder, subscription, and test checks.
@@ -76,20 +76,20 @@ The source corrections below were incorporated into the implementation used for 
 ### Final validation results
 
 - 44 offline tests passed.
-- The nine-run acceptance batch passed: one IAM test, one storage-policy
-  test, one permitted-change test, three remediation tests, and three
+- The nine-run acceptance batch passed: one IAM test, one storage policy
+  test, one permitted change test, three remediation tests, and three
   network tests.
 - Functional and remediation success rates were both 100% for this batch.
-- Six email receipts were manually confirmed. Minute-level timestamps
+- Six email receipts were manually confirmed. Minute level timestamps
   produced a maximum delivery upper bound of 247.21 seconds.
-- Budget configuration, approved maintenance, and secure-baseline
+- Budget configuration, approved maintenance, and secure baseline
   recovery were verified separately.
 - The main lab stack, retained audit bucket, and separate budget stack
   were deleted on December 28, 2026.
 - Before cleanup, 211 audit files and 13 event-tracking records were
   exported privately.
-- The billing view showed $3.49 in account-wide pre-tax service charges.
-  Capstone-only costs were not separately established, and final billing
+- The billing view showed $3.49 in account wide pre tax service charges.
+  Capstone only costs were not separately established, and final billing
   reconciliation remains pending.
 
 ![Offline test results](screenshots/32-offline-tests-44-passed.png)
@@ -108,8 +108,8 @@ validation rather than the health of a currently operating service.
 | Evidence | What it demonstrates |
 | --- | --- |
 | [Deployment completed](screenshots/03-deployment-complete.png) | The deployment returned the created lab resource identifiers. |
-| [IAM boundary test](screenshots/05-iam-boundary-test.png) | The test role was denied access to audit-bucket settings and the maintenance-control record. |
-| [Public access settings](screenshots/06-s3-public-access-settings.png) | All four test-bucket public access restrictions were enabled. |
+| [IAM boundary test](screenshots/05-iam-boundary-test.png) | The test role was denied access to audit bucket settings and the maintenance-control record. |
+| [Public access settings](screenshots/06-s3-public-access-settings.png) | All four test bucket public access restrictions were enabled. |
 | [Public policy rejected](screenshots/07-public-policy-rejected.png) | Block Public Access rejected the attempted public policy. |
 | [Storage remediation and replay](screenshots/16-storage-remediation-result.png) | Automated restoration passed and a repeated event returned DUPLICATE. |
 | [Restoration email](screenshots/17-storage-restoration-email.png) | The restoration notification reached the inbox. |
@@ -127,7 +127,7 @@ validation rather than the health of a currently operating service.
 | [Recovery verification](screenshots/31-recovery-verification.png) | All four S3 protections were enabled and no public SSH remained. No test rule required removal during this invocation. |
 | [Offline tests](screenshots/32-offline-tests-44-passed.png) | The updated offline suite passed 44 tests. |
 | [Acceptance report](screenshots/33-acceptance-report-pass.png) | The nine-run batch passed with six recorded email receipts and no failed or pending acceptance items. |
-| [Costs before cleanup](screenshots/34-costs-before-cleanup.png) | Billing displayed $3.49 in account-wide pre-tax service charges, not a capstone-only total. |
+| [Costs before cleanup](screenshots/34-costs-before-cleanup.png) | Billing displayed $3.49 in account-wide pre tax service charges, not a capstone only total. |
 | [Audit export](screenshots/35-audit-export-complete.png) | 211 audit files downloaded with zero reported failures. |
 | [Main stack deleted](screenshots/36-main-stack-deleted.png) | The post-cleanup lookup confirmed the main stack no longer existed. |
 | [Audit bucket deleted](screenshots/37-audit-bucket-deleted.png) | The retained AWS audit bucket was removed after export. |
@@ -141,10 +141,10 @@ is separate from inbox delivery.
 
 Six email receipts were manually confirmed. Minute-level inbox
 timestamps produced a maximum conservative delivery upper bound of
-247.21 seconds. This is not an exact arrival-time measurement.
+247.21 seconds. This is not an exact arrival time measurement.
 
 Successful collection does not independently establish complete
-CloudTrail event-to-test correlation. Raw records and original emails
+CloudTrail event to test correlation. Raw records and original emails
 remain private for further review.
 
 See the [validation report](docs/test-report.md) for detailed results,
@@ -191,16 +191,16 @@ Do not alter or remove shared infrastructure through this lab.
 | Requirement | Implementation | Verification |
 | --- | --- | --- |
 | Role separation | Separate Config, response, and test roles; operator authority kept outside the runtime and test roles | test-iam and policy review |
-| S3 protection | Four bucket Block Public Access settings and default encryption | test-storage and settings review |
-| Activity logging | Regional CloudTrail management-event trail and dedicated audit bucket | collect, audit export, and event correlation review |
-| Resource evaluation | Continuous security-group recording and a restricted-SSH rule scoped to the test group | test-network |
+| S3 protection | Four bucket Block Public Access settings and default encryption | test storage and settings review |
+| Activity logging | Regional CloudTrail management event trail and dedicated audit bucket | collect, audit export, and event correlation review |
+| Resource evaluation | Continuous security group recording and a restricted SSH rule scoped to the test group | test network |
 | Security alerts | EventBridge routes matching events to Lambda, which publishes applicable notifications to SNS | Response logs and manually verified inbox receipts |
 | Automated storage response | Restore and verify the test bucket's public access restrictions | test-remediation |
-| Alert accuracy | Resource filters, current-state checks, self-event filtering, and event-ID tracking | test-permitted, duplicate replay, and offline tests |
-| Approved maintenance | Short-lived control tied to the designated bucket, approved identity, change reference, and expiry | operator_controls.py, controlled maintenance test, and REVIEW_REQUIRED email |
+| Alert accuracy | Resource filters, current state checks, self event filtering, and event ID tracking | test permitted, duplicate replay, and offline tests |
+| Approved maintenance | Short lived control tied to the designated bucket, approved identity, change reference, and expiry | operator_controls.py, controlled maintenance test, and REVIEW_REQUIRED email |
 | Secure recovery | Restore all four bucket restrictions and remove only the specifically labeled SSH test rule | operator_controls.py recover; verify remaining rules and fresh Config compliance |
 | Spending notifications | Optional, separate $25 monthly account-wide budget with actual and forecast thresholds | Review budget configuration and recipient verification; this is not a spending cap |
-| Quantitative acceptance | Three remediation runs, three network runs, and one each of IAM, storage-policy, and permitted-change tests | acceptance.py with actual run directories and manual receipt records |
+| Quantitative acceptance | Three remediation runs, three network runs, and one each of IAM, storage policy, and permitted change tests | acceptance.py with actual run directories and manual receipt records |
 | Documentation and closure | Architecture, infrastructure source, runbook, validation report, costs, screenshots, evidence export, and cleanup | Documentation checklist and deletion confirmations |
 
 A new deployment creates new resource identifiers and evidence directories.
@@ -260,7 +260,7 @@ The offline tests use fake clients and require no AWS credentials. Regenerate `i
 
 The implementation includes the corrections discovered during live testing. Keep these behaviors when modifying the generator or deployment scripts. Editing a console policy alone does not update the deployment source.
 
-1. **Config role permissions:** the working lab required regional EC2 discovery permissions and the Config actions `config:ListDiscoveredResources`, `config:GetComplianceDetailsByConfigRule`, and `config:PutEvaluations`. The working EC2 read statement used `ec2:Describe*` on `*`, restricted by `aws:RequestedRegion` to `us-east-1`. Preserve the audit-bucket delivery statements. This is a broader metadata-read grant, so document it rather than describing it as resource-specific read access.
+1. **Config role permissions:** the working lab required regional EC2 discovery permissions and the Config actions `config:ListDiscoveredResources`, `config:GetComplianceDetailsByConfigRule`, and `config:PutEvaluations`. The working EC2 read statement used `ec2:Describe*` on `*`, restricted by `aws:RequestedRegion` to `us-east-1`. Preserve the audit-bucket delivery statements. This is a broader metadata-read grant, so document it rather than describing it as resource specific read access.
 2. **Recorder startup:** the successful deployment used `StartedOnCreate: false` on the created recorder, followed by an explicit start after stack creation. The deployment script performs this start for a lab-owned recorder after the stack completes.
 3. **Collector null handling:** in `scripts/lab.py`, use `(event.get("requestParameters") or {})` before accessing `groupId` or `bucketName`. A default passed to `get()` alone does not replace an explicit JSON null.
 4. **Local dependency:** preserve `botocore[crt]` in the local dependency setup when using browser-login credentials.
@@ -411,7 +411,7 @@ The 10-week planning estimate carried forward from the capstone budget uses the 
 | CloudTrail | Reserve for one additional copy of 400,000 management events at $2 per 100,000 | $8 |
 | **AWS estimate** | | **$56** |
 
-CloudTrail first-copy management-event trail delivery can be free. The $8 reserve accounts for a possible billable additional copy. S3 storage and requests remain separate. No CloudTrail Lake, Insights, or data-event usage is included. Other-service allowances do not imply the services are free or capped at those amounts.
+CloudTrail first copy management event trail delivery can be free. The $8 reserve accounts for a possible billable additional copy. S3 storage and requests remain separate. No CloudTrail Lake, Insights, or data-event usage is included. Other service allowances do not imply the services are free or capped at those amounts.
 
 The complete project estimate includes $2,500 in valued labor and $40 for internet connectivity. The $2,596 subtotal plus 10% contingency ($259.60) equals **$2,855.60**. Estimated cash outlay excluding student labor and its associated contingency is **$105.60**. Taxes are excluded and reconciled at closure.
 
@@ -428,15 +428,15 @@ The repository's `.gitignore` should exclude `.venv/`, `__pycache__/`, `*.pyc`, 
 - A regional lab demonstrates selected controls, not complete cloud security or regulatory compliance.
 - CloudTrail delivery, Config evaluation, and email delivery are asynchronous. Record observation windows rather than promising instant results.
 - The Lambda restores selected S3 settings. It does not automatically remove network rules or remediate unrelated findings.
-- Duplicate-event tracking reduces repeated processing. Retries and publication boundaries can still produce duplicate notifications.
+- Duplicate event tracking reduces repeated processing. Retries and publication boundaries can still produce duplicate notifications.
 - Finite observation of a permitted change cannot prove that no delayed notification will ever arrive.
 - The empty bucket and unattached security group limit the test's impact. Production adoption requires a separate review of permissions, retention, exception handling, recovery, and ownership.
-- Approved maintenance was tested for the designated identity and bucket. Expiry restores normal enforcement on the next matching event; it does not schedule immediate restoration. End the window explicitly and verify secure settings. Independent two-person approval and stronger coordination for concurrent events remain future work.
-- The $25 monthly account-wide budget configuration was verified. Spending-triggered notification delivery was not tested. Budget notifications can be delayed and do not enforce a spending cap.
+- Approved maintenance was tested for the designated identity and bucket. Expiry restores normal enforcement on the next matching event; it does not schedule immediate restoration. End the window explicitly and verify secure settings. Independent two person approval and stronger coordination for concurrent events remain future work.
+- The $25 monthly account wide budget configuration was verified. Spending triggered notification delivery was not tested. Budget notifications can be delayed and do not enforce a spending cap.
 - The standalone recovery invocation verified an already secure baseline; no SSH test rule needed removal in that invocation. Separate network tests demonstrated test-rule removal and restored compliance.
-- The nine-run batch is a small set of controlled scenarios. Its 100% success rates do not establish production reliability, and minute-precision inbox observations provide latency upper bounds.
-- Future work includes periodic reconciliation, failed-target and dead-letter handling, stronger workflow coordination, additional misconfiguration types, multi-account evaluation, and improved evidence-to-requirement traceability.
-- Final billing reconciliation and capstone-only cost attribution remain pending.
+- The nine run batch is a small set of controlled scenarios. Its 100% success rates do not establish production reliability, and minute-precision inbox observations provide latency upper bounds.
+- Future work includes periodic reconciliation, failed target and dead letter handling, stronger workflow coordination, additional misconfiguration types, multi account evaluation, and improved evidence to requirement traceability.
+- Final billing reconciliation and capstone only cost attribution remain pending.
 - The project is a lab demonstration. Production use requires stakeholder approval, operational ownership, and additional validation.
 
 ## Documentation
