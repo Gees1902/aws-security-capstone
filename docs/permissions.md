@@ -32,9 +32,10 @@ authorized IAM user.
 - Add and remove inbound rules on the test group only.
 - Read network attachment metadata, Config evaluations, and CloudTrail event history.
 - Read response logs, inspect the topic's subscriptions, and invoke the lab response function to verify event replay behavior.
-- Access to audit bucket settings is excluded. test-iam verifies this read restriction with an expected AccessDenied result.
+- Access to audit-bucket settings and the reserved maintenance-control record is excluded. Live test-iam validation confirmed both reads
+  were denied.
 
-Describe operations, CloudTrail LookupEvents, and Config evaluation reads use Resource '*' where the API requires or exposes account-level metadata. The recorder's discovery permissions therefore cover regional security-group metadata. Mutation permissions are bound to the designated resources. The test role intentionally permits simulation within the lab and should be removed with cleanup.
+Describe operations, CloudTrail LookupEvents, and Config evaluation reads use Resource '*' where the API requires or exposes account-level metadata. The recorder's discovery permissions therefore cover regional security-group metadata. Mutation permissions are bound to the designated resources. The test role intentionally permits controlled simulation within the lab. It was removed with the main stack during cleanup on December 28, 2026.
 
 ## Separate operator controls
 
