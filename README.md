@@ -65,7 +65,7 @@ The storage workflow restores selected weakened public access restrictions. The 
 | Evidence collection raised a `NoneType` error | Some events contained an explicit null `requestParameters`. I used `(event.get("requestParameters") or {})` before accessing nested values. | Collection subsequently returned an evidence folder without a traceback. Export coverage still needs review. |
 | Python code was entered in PowerShell and a subsequent edit caused a syntax error | The correction belonged in `scripts/lab.py`, with valid Python syntax, rather than at the PowerShell prompt. | A later collection run completed. Verify the saved source before rerunning. |
 | Browser-login credentials needed a local dependency | The walkthrough required `botocore[crt]` in the local Python environment. | Preserve the dependency when using that authentication method. |
-| VS Code could not save the downloaded README because the file was locked | The error referred to the Downloads copy. The intended destination is the project-root README. | Confirm the replacement is saved in the project folder; the walkthrough did not establish final save completion. |
+
 
 Console changes do not update the deployment source automatically. The corrections below must be checked in the generator and scripts before claiming a clean, reproducible redeployment.
 
